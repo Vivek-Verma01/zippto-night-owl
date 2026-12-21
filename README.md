@@ -64,4 +64,4 @@ All 12 SQL answers were independently reconciled against the original dataset. A
 
 ## Author
 
-Vivek Verma | IIT Dhanbadlized fields agree verified the additional duplicates. Review the code and run the tests before presenting conclusions.
+Vivek Verma | IIT Dhanbad
