@@ -1,0 +1,66 @@
+{
+  "checks": [
+    {
+      "question": "Q1",
+      "result": "PASS",
+      "sql_rows": 1
+    },
+    {
+      "question": "Q2",
+      "result": "PASS",
+      "sql_rows": 4
+    },
+    {
+      "question": "Q3",
+      "result": "PASS",
+      "sql_rows": 1
+    },
+    {
+      "question": "Q4",
+      "result": "PASS",
+      "sql_rows": 2
+    },
+    {
+      "question": "Q5",
+      "result": "PASS",
+      "sql_rows": 2
+    },
+    {
+      "question": "Q6",
+      "result": "PASS",
+      "sql_rows": 2
+    },
+    {
+      "question": "Q7",
+      "result": "PASS",
+      "sql_rows": 1
+    },
+    {
+      "question": "Q8",
+      "result": "PASS",
+      "sql_rows": 1
+    },
+    {
+      "question": "Q9",
+      "result": "PASS",
+      "sql_rows": 2
+    },
+    {
+      "question": "Q10",
+      "result": "PASS",
+      "sql_rows": 1
+    },
+    {
+      "question": "Q11",
+      "result": "PASS",
+      "sql_rows": 1
+    },
+    {
+      "question": "Q12",
+      "result": "PASS",
+      "sql_rows": 2
+    }
+  ],
+  "raw_rows": 340249,
+  "method": "Independent standard-library CSV, timezone and arithmetic reconstruction of all 12 SQL answers."
+}

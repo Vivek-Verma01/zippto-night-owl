@@ -1,0 +1,8 @@
+{
+  "free_delivery_users": 21098,
+  "control_users": 20902,
+  "sample_ratio_mismatch_p": 0.33887923920748797,
+  "city_balance_chi_square_p": 0.4924894781041237,
+  "pre_order_smd": -0.002149467801319628,
+  "pre_gmv_smd": -0.006073728251828266
+}

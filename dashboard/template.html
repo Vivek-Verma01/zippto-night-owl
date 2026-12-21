@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zippto · Night Owl</title>
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#142638;--muted:#647687;--line:#dce5ec;--navy:#173a5e;--teal:#168b81;--red:#bd4653;--amber:#bd8a30}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}main{max-width:1450px;margin:auto;padding:24px 28px 36px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--navy);color:white;padding:22px 26px;border-radius:15px;margin-bottom:20px}h1{font-size:26px;letter-spacing:-.7px;margin:0}header p{margin:4px 0 0;color:#d5e3ed}header .status{border:1px solid #7693a9;padding:7px 12px;border-radius:20px;white-space:nowrap;font-size:12px}
+.filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:12px;align-items:end;margin:0 0 16px;padding:16px;background:white;border:1px solid var(--line);border-radius:12px}label{font-size:12px;color:var(--muted);font-weight:600;display:block;margin-bottom:5px}select,input{width:100%;color:var(--ink);border:1px solid #c9d7e1;background:#fff;border-radius:7px;min-height:38px;padding:8px;font:inherit}button{font:inherit;cursor:pointer;border:1px solid #b9c9d5;background:#fff;color:var(--navy);padding:9px 13px;border-radius:7px;font-weight:600}button:hover{background:#eaf2f7}button.primary{background:var(--navy);border-color:var(--navy);color:white}.scope{font-size:12px;color:var(--muted);margin:0 0 13px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:20px}.kpi{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card);min-width:0}.kpi span{font-size:12px;color:var(--muted);font-weight:600;display:block;margin-bottom:5px}.kpi strong{font-size:24px;letter-spacing:-.5px;white-space:nowrap}.neg{color:var(--red)}.pos{color:var(--teal)}
+nav{display:flex;gap:5px;overflow:auto;margin:0 0 14px;border-bottom:1px solid var(--line)}nav button{white-space:nowrap;border:0;border-radius:7px 7px 0 0;background:transparent;color:var(--muted);padding:12px 16px}nav button.active{background:#e3edf4;color:var(--navy);box-shadow:inset 0 -3px 0 var(--navy)}
+.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px;min-width:0}.panel h2{font-size:17px;margin:0 0 3px;letter-spacing:-.2px}.panel p{font-size:12px;color:var(--muted);margin:4px 0 14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.chart{width:100%;height:235px;display:block}.chart text{font:11px system-ui;fill:var(--muted)}.legend{display:flex;gap:16px;color:var(--muted);font-size:12px}.dot{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:50%}
+.table-top{display:flex;justify-content:space-between;gap:14px;align-items:end;margin-bottom:12px}.table-top select{max-width:200px}.table-wrap{overflow:auto;max-height:480px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}th{text-align:right;font-size:11px;font-weight:700;color:#53697a;background:#f0f4f7;position:sticky;top:0;padding:10px}td{text-align:right;padding:10px;border-bottom:1px solid #e8edf1}td:first-child,th:first-child{text-align:left}.insight{border-left:4px solid var(--teal);padding:12px 14px;background:#eaf6f3;border-radius:7px;margin:12px 0;color:#185d57}.warning{background:#fff2e8;border-left-color:var(--amber);color:#795321}.section[hidden]{display:none}.chat{min-height:160px;max-height:350px;overflow:auto;background:#f5f8fa;border-radius:10px;padding:14px;white-space:pre-line}.message{max-width:92%;border-radius:9px;padding:10px 13px;margin:8px 0;background:#e4eef4}.message.user{margin-left:auto;background:var(--navy);color:white}.chat-form{display:flex;gap:10px;margin-top:12px}.suggestions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.suggestions button{font-size:12px}.small{font-size:12px;color:var(--muted)}
+@media(max-width:1050px){.filters{grid-template-columns:repeat(3,1fr)}.kpis{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){main{padding:12px}header{padding:16px;display:block}header .status{display:none}.filters,.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.kpi strong{font-size:20px}.table-top{display:block}.table-top button{margin-top:8px}}
+</style>
+</head>
+<body><main>
+<header><div><h1>Zippto | Night Owl</h1><p>Night delivery performance · 28 Sep – 22 Nov 2026 · IST</p></div><span class="status">Delivered orders only</span></header>
+<section class="filters">
+<div><label for="city">City</label><select id="city"></select></div>
+<div><label for="band">Hour band</label><select id="band"></select></div>
+<div><label for="week">Launch week</label><select id="week"></select></div>
+<div><label for="group">Experiment group</label><select id="group"></select></div>
+<div><label for="store">Drill down to store</label><select id="store"></select></div>
+<button id="reset">Reset filters</button>
+</section>
+<p class="scope" id="scope" role="status">Loading verified analytical data…</p>
+<section class="kpis" aria-label="Key performance metrics">
+<div class="kpi"><span>Delivered orders</span><strong id="ordersK">—</strong></div>
+<div class="kpi"><span>Gross GMV (₹)</span><strong id="gmvK">—</strong></div>
+<div class="kpi"><span>AOV (₹)</span><strong id="aovK">—</strong></div>
+<div class="kpi"><span>CM / order (₹)</span><strong id="cmK">—</strong></div>
+<div class="kpi"><span>Repeat rate</span><strong id="repeatK">—</strong></div>
+<div class="kpi"><span>On-time</span><strong id="timeK">—</strong></div>
+</section>
+<nav aria-label="Dashboard sections">
+<button data-tab="overview" class="active">Overview</button><button data-tab="finance">Unit economics</button><button data-tab="experiment">Experiment</button><button data-tab="forecast">Forecast & behavior</button><button data-tab="assistant">Ask the data</button>
+</nav>
+<div class="section" id="overview">
+<div class="grid"><div class="panel"><h2>Orders by week</h2><p>Weekly delivered order volume by hour band.</p><div id="weeklyChart"></div><div class="legend"><span><i class="dot" style="background:#173a5e"></i>Night</span><span><i class="dot" style="background:#168b81"></i>Day</span></div></div><div class="panel"><h2>Orders by city</h2><p>Volume within the selected slice.</p><div id="cityChart"></div><div class="legend"><span><i class="dot" style="background:#173a5e"></i>Night</span><span><i class="dot" style="background:#168b81"></i>Day</span></div></div></div>
+<div class="panel"><div class="table-top"><div><h2>Performance drill-down</h2><label for="dimension">Group results by</label><select id="dimension"><option value="2">City</option><option value="1">Store</option><option value="4">Week</option><option value="5">Hour (IST)</option><option value="6">Hour band</option><option value="7">Experiment group</option><option value="3">Date</option></select></div><button id="download">Download filtered summary</button></div><div class="table-wrap" id="breakdown"></div><p>Repeat rate = customers with ≥2 delivered orders divided by customers with ≥1 delivered order in the current slice.</p></div>
+</div>
+<div class="section" id="finance" hidden>
+<div class="grid"><div class="panel"><h2>Contribution margin calculation</h2><p>INR · goods margin at 22% of GMV after discounts.</p><div id="bridge"></div><div id="sensitivity" class="insight"></div></div><div class="panel"><h2>Contribution margin per order by city</h2><p>Negative values identify loss-making slices.</p><div id="cmChart"></div><div class="legend"><span><i class="dot" style="background:#173a5e"></i>Night</span><span><i class="dot" style="background:#168b81"></i>Day</span></div></div></div>
+<div class="panel"><h2>City × hour band economics</h2><p>Fixed costs are allocated over full store-night order volume; the full calendar includes store-nights with no orders.</p><div id="financeTable" class="table-wrap"></div></div>
+</div>
+<div class="section" id="experiment" hidden><div class="panel"><h2>Free delivery vs control</h2><p>Full randomized experiment, not filtered to active purchasers. All 42,000 assigned customers are included. 95% confidence intervals use user-level variability.</p><div class="table-wrap" id="experimentTable"></div><div class="insight">Frequency increased, but contribution margin declined. The conversion confidence interval crosses zero.</div></div><div class="panel"><h2>Novelty effect · relative frequency lift (%)</h2><p>Weekly tests are exploratory. The early-versus-late user-level comparison is reported in the analysis.</p><div id="liftChart"></div></div></div>
+<div class="section" id="forecast" hidden><div class="panel"><h2>Four-week night demand forecast</h2><p>Full dataset, assuming no policy or footprint change. Scenario bounds reflect historic forecast error; they are not a statistical prediction interval.</p><div id="forecastChart"></div><div class="legend"><span><i class="dot" style="background:#173a5e"></i>Observed</span><span><i class="dot" style="background:#168b81"></i>Forecast</span></div><div id="forecastTable"></div></div><div class="panel"><h2>Day behavior of night customers</h2><p>Day orders per customer, before and after launch. Observational comparison, not causality.</p><div id="behaviorTable"></div></div></div>
+<div class="section" id="assistant" hidden><div class="panel"><h2>Ask the data</h2><p>Deterministic analytics assistant. It can answer supported metric, city, hour-band and experiment questions directly from the dataset; no external model or invented queries.</p><div class="suggestions"><button data-question="Which city has the worst night margin?">Worst night margin</button><button data-question="Compare day and night AOV">Day vs night AOV</button><button data-question="What was the experiment frequency lift?">Experiment lift</button><button data-question="What is the repeat rate in Mumbai at night?">Mumbai night repeat</button></div><div class="chat" id="chat" role="log"><div class="message">Try asking for net GMV, orders, AOV, contribution margin, repeat rate, on-time or refund rate. Questions respect the selected filters unless an explicit city or hour band is requested.</div></div><form class="chat-form" id="chatForm"><input id="query" aria-label="Question" placeholder="Ask a business question…"><button class="primary" type="submit">Ask</button></form></div></div>
+<p class="small">Source: supplied Zippto order data and cost sheet. Primary contribution margin uses the explicit cost-sheet formula. Net GMV deducts linked refund amounts. All timestamps use IST.</p>
+</main>
+<script>
+const DATA="__ORDER_DATA__";
+const meta=__METADATA__;
+const $=id=>document.getElementById(id);
+const fmt=(n,d=0)=>Number.isFinite(n)?n.toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+const pct=n=>Number.isFinite(n)?fmt(n,2)+"%":"—";
+const cash=n=>Number.isFinite(n)?"₹"+fmt(n,2):"—";
+const bandColor={Night:"#173a5e",Day:"#168b81",Observed:"#173a5e",Forecast:"#168b81",Lift:"#168b81"};
+let rows=[],filtered=[],downloadRows=[];
+function stats(d,extra=0){
+ let gmv=0,refund=0,rev=0,rider=0,pack=0,fixed=0,ontime=0,discount=0,fee=0;let counts=new Map();
+ for(const r of d){gmv+=r[8];discount+=r[9];fee+=r[10];refund+=r[11];rev+=r[12];rider+=r[13];pack+=r[14];fixed+=r[15];ontime+=r[16];counts.set(r[0],(counts.get(r[0])||0)+1)}
+ const n=d.length,cm=rev-rider-pack-fixed-extra;return{n,gmv,net:gmv-refund,refund,discount,fee,rev,rider,pack,fixed:fixed+extra,cm,aov:n?gmv/n:NaN,cmo:n?cm/n:NaN,repeat:counts.size?100*[...counts.values()].filter(i=>i>=2).length/counts.size:NaN,on:n?100*ontime/n:NaN,refundPct:gmv?100*refund/gmv:NaN}
+}
+const groupBy=(d,fn)=>{let m=new Map();for(const r of d){let k=fn(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return m};
+function fill(id,items,all){let sel=$(id),prev=sel.value;sel.replaceChildren(new Option(all,""));for(const v of items){sel.add(new Option(String(v).replaceAll("_"," "),String(v)))}if([...sel.options].some(o=>o.value===prev))sel.value=prev}
+function slice(overrides={}){let f={city:$("city").value,band:$("band").value,week:$("week").value,group:$("group").value,store:$("store").value,...overrides};return {f,d:rows.filter(r=>(!f.city||r[2]===f.city)&&(!f.band||r[6]===f.band)&&(!f.week||r[4]===+f.week)&&(!f.group||r[7]===f.group)&&(!f.store||r[1]===f.store))}}
+function extra(f){if(f.band==="Day"||f.group)return 0;return meta.ledger.filter(l=>(!f.city||l.city===f.city)&&(!f.store||l.store_id===f.store)&&(!f.week||l.week===+f.week)).reduce((a,l)=>a+l.unallocated_cost,0)}
+function table(id,headers,body){const t=document.createElement("table");const h=t.createTHead().insertRow();for(const k of headers){const th=document.createElement("th");th.textContent=k;h.append(th)}const b=t.createTBody();for(const row of body){const tr=b.insertRow();for(const k of row){const td=tr.insertCell();td.textContent=k}}$(id).replaceChildren(t)}
+const svgNS="http://www.w3.org/2000/svg";function node(name,attrs={},text){let n=document.createElementNS(svgNS,name);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n}
+function chart(id,labels,series,type="bar"){
+ const W=650,H=235, M={left:57,right:12,top:12,bottom:31},w=W-M.left-M.right,h=H-M.top-M.bottom;
+ const vals=series.flatMap(s=>s.values).filter(Number.isFinite);let lo=Math.min(0,...vals),hi=Math.max(0,...vals);if(hi===lo)hi=1;
+ let svg=node("svg",{viewBox:`0 0 ${W} ${H}`,class:"chart",role:"img","aria-label":id});let y=v=>M.top+h*(hi-v)/(hi-lo),x=i=>M.left+(i+.5)*w/Math.max(labels.length,1);
+ for(let i=0;i<=4;i++){let v=lo+i*(hi-lo)/4,py=y(v);svg.append(node("line",{x1:M.left,x2:W-M.right,y1:py,y2:py,stroke:"#e0e8ee"}),node("text",{x:M.left-7,y:py+4,"text-anchor":"end"},fmt(v,Math.max(Math.abs(hi-lo)<100?1:0,0))))}
+ svg.append(node("line",{x1:M.left,x2:W-M.right,y1:y(0),y2:y(0),stroke:"#849aab"}));
+ labels.forEach((l,i)=>svg.append(node("text",{x:x(i),y:H-10,"text-anchor":"middle"},String(l))));
+ series.forEach((s,j)=>{let color=bandColor[s.name]||"#168b81";if(type==="line"){let path="",started=false;s.values.forEach((v,i)=>{if(!Number.isFinite(v)){started=false;return}path+=(started?"L":"M")+x(i)+","+y(v)+" ";started=true;let n=node("circle",{cx:x(i),cy:y(v),r:4,fill:color});n.append(node("title",{},s.name+": "+fmt(v,2)));svg.append(n)});svg.append(node("path",{d:path,fill:"none",stroke:color,"stroke-width":2.5}))}else{s.values.forEach((v,i)=>{if(!Number.isFinite(v))return;let bw=Math.min(32,w/Math.max(labels.length,1)*.72/series.length);let px=x(i)+(j-series.length/2)*bw;let r=node("rect",{x:px,y:Math.min(y(0),y(v)),width:Math.max(1,bw-2),height:Math.max(.5,Math.abs(y(v)-y(0))),fill:color,rx:2});r.append(node("title",{},s.name+" · "+labels[i]+": "+fmt(v,2)));svg.append(r)})}});
+ $(id).replaceChildren(svg)
+}
+function breakdown(){
+ let dim=+$("dimension").value, m=groupBy(filtered,r=>r[dim]),f=slice().f;
+ downloadRows=[["Group","Orders","GMV","Net GMV","AOV","CM per order","Repeat %","On-time %","Refund %"]];
+ let pretty=[];for(const [key,d] of [...m].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),undefined,{numeric:true}))){let own={...f};if(dim===2)own.city=key;if(dim===1)own.store=key;if(dim===4)own.week=String(key);if(dim===6)own.band=key;if(dim===7)own.group=key;let ext=[1,2,4,6,7].includes(dim)?extra(own):0;let s=stats(d,ext);downloadRows.push([key,s.n,s.gmv,s.net,s.aov,s.cmo,s.repeat,s.on,s.refundPct]);pretty.push([key,fmt(s.n),cash(s.gmv),cash(s.net),cash(s.aov),cash(s.cmo),pct(s.repeat),pct(s.on),pct(s.refundPct)])}
+ table("breakdown",downloadRows[0],pretty)
+}
+function render(){
+ const {f,d}=slice();filtered=d;let s=stats(d,extra(f));
+ $("scope").textContent=fmt(s.n)+" matching orders · "+[f.city||"All cities",f.band||"Day + night",f.week?"Week "+f.week:"8 launch weeks",f.group?f.group.replaceAll("_"," "):"Both groups",f.store||"All stores"].join(" · ");
+ $("ordersK").textContent=fmt(s.n);$("gmvK").textContent=fmt(s.gmv/100000,2)+"L";$("aovK").textContent=fmt(s.aov,2);$("cmK").textContent=fmt(s.cmo,2);$("cmK").className=s.cmo<0?"neg":s.cmo>0?"pos":"";$("repeatK").textContent=pct(s.repeat);$("timeK").textContent=pct(s.on);
+ const weeks=f.week?[+f.week]:[1,2,3,4,5,6,7,8],cities=f.city?[f.city]:meta.cities;
+ const wg=groupBy(d,r=>r[4]+"|"+r[6]),cg=groupBy(d,r=>r[2]+"|"+r[6]);
+ const bands=f.band?[f.band]:["Night","Day"];
+ chart("weeklyChart",weeks,bands.map(b=>({name:b,values:weeks.map(k=>(wg.get(k+"|"+b)||[]).length)})));
+ chart("cityChart",cities,bands.map(b=>({name:b,values:cities.map(k=>(cg.get(k+"|"+b)||[]).length)})));
+ chart("cmChart",cities,bands.map(b=>({name:b,values:cities.map(k=>stats(cg.get(k+"|"+b)||[],extra({...f,city:k,band:b})).cmo)})));
+ table("bridge",["Component","INR"],[["Gross GMV",cash(s.gmv)],["Discounts",cash(-s.discount)],["Delivery fees",cash(s.fee)],["Net revenue",cash(s.rev)],["Rider cost",cash(-s.rider)],["Packaging cost",cash(-s.pack)],["Night store cost",cash(-s.fixed)],["Contribution margin",cash(s.cm)]]);
+ $("sensitivity").textContent="If goods margin is also reduced by refunded GMV, CM/order becomes "+cash(s.n?(s.cm-.22*s.refund)/s.n:NaN)+".";
+ const finan=[];for(const c of cities)for(const b of bands){let v=stats(cg.get(c+"|"+b)||[],extra({...f,city:c,band:b}));finan.push([c+" · "+b,fmt(v.n),cash(v.net),cash(v.rev),cash(v.rider),cash(v.pack),cash(v.fixed),cash(v.cm),cash(v.cmo)])}
+ table("financeTable",["City / band","Orders","Net GMV","Net revenue","Rider","Packaging","Store cost","CM","CM/order"],finan);breakdown();
+}
+function globalTabs(){
+ const er=meta.experiment.filter(r=>!["pre_orders","pre_gmv"].includes(r.metric));
+ const name={conversion:"Conversion (%)",night_orders:"Night orders / assigned user",night_cm:"CM / assigned user (₹)",night_variable_cm:"Variable CM / assigned user (₹)",day_orders:"Day orders / assigned user",night_aov:"Night AOV (₹)",night_cm_per_order:"Night CM / order (₹)"};
+ table("experimentTable",["Metric","Free delivery","Control","Difference","95% CI","p-value"],er.map(r=>{let mul=r.metric==="conversion"?100:1;return[name[r.metric]||r.metric,fmt(r.free_delivery*mul,3),fmt(r.control*mul,3),fmt(r.difference*mul,3),fmt(r.ci_low*mul,3)+" to "+fmt(r.ci_high*mul,3),r.p_value.toExponential(2)]}));
+ chart("liftChart",meta.weekly.map(r=>r.week),[{name:"Lift",values:meta.weekly.map(r=>r.lift_pct)}],"line");
+ const actual=new Map(meta.actual.map(r=>[r.week,r.night_orders]));const forecasts=new Map(meta.forecast.map(r=>[r.week,r.forecast_orders]));let weeks=[1,2,3,4,5,6,7,8,9,10,11,12];
+ chart("forecastChart",weeks,[{name:"Observed",values:weeks.map(w=>actual.get(w)??NaN)},{name:"Forecast",values:weeks.map(w=>w===8?actual.get(8):forecasts.get(w)??NaN)}],"line");
+ table("forecastTable",["Week","Forecast orders","Low scenario","High scenario"],meta.forecast.map(r=>[r.week,fmt(r.forecast_orders),fmt(r.scenario_low),fmt(r.scenario_high)]));
+ table("behaviorTable",["Customer cohort","Users","Pre day orders/user","Post day orders/user","Change"],meta.behavior.map(r=>[r.night_user?"Night users":"Non-night users",fmt(r.users),fmt(r.pre_day_orders,3),fmt(r.post_day_orders,3),fmt(r.change_day_orders,3)]))
+}
+function answer(q){
+ const a=q.toLowerCase().trim();if(!a)return "Enter a question.";
+ if(/experiment|free delivery|control/.test(a)&&/lift|conversion|frequency|significan|experiment|effect/.test(a)){
+ let e=meta.experiment.find(r=>r.metric==="night_orders"),c=meta.experiment.find(r=>r.metric==="conversion"),cm=meta.experiment.find(r=>r.metric==="night_variable_cm");
+ return "Full experiment (all assigned users): "+fmt(e.free_delivery,4)+" vs "+fmt(e.control,4)+" night orders/user; lift "+pct(e.relative_lift_pct)+". Frequency effect 95% CI "+fmt(e.ci_low,4)+" to "+fmt(e.ci_high,4)+". Conversion difference "+fmt(c.difference*100,2)+" percentage points (p="+fmt(c.p_value,3)+"). Variable CM/user difference "+cash(cm.difference)+".";
+ }
+ let ov={};for(const c of meta.cities){if(a.includes(c.toLowerCase())||(c==="Bengaluru"&&a.includes("bangalore"))||(c==="Gurugram"&&a.includes("gurgaon"))){ov.city=c;ov.store=""}}
+ const hasNight=/\bnight\b/.test(a),hasDay=/\bday\b/.test(a);
+ if(hasNight&&!hasDay)ov.band="Night";if(hasDay&&!hasNight)ov.band="Day";
+ const metric=/margin|profit|\bcm\b/.test(a)?"cmo":/repeat/.test(a)?"repeat":/on.time|punctual/.test(a)?"on":/refund/.test(a)?"refundPct":/aov|average order/.test(a)?"aov":/net gmv/.test(a)?"net":/gmv/.test(a)?"gmv":/order|volume/.test(a)?"n":null;
+ if(!metric)return "I can calculate orders, GMV, net GMV, AOV, CM/order, repeat, refund and on-time rates, compare cities or day/night, or show experiment lift. I cannot answer causal or arbitrary questions.";
+ const pretty=v=>["repeat","on","refundPct"].includes(metric)?pct(v):metric==="n"?fmt(v):cash(v);
+ const label={cmo:"CM/order",repeat:"Repeat rate",on:"On-time rate",refundPct:"Refund rate",aov:"AOV",net:"Net GMV",gmv:"Gross GMV",n:"Orders"}[metric];
+ const calc=o=>{let z=slice(o);return stats(z.d,extra(z.f))[metric]};
+ if(/compare|versus|\bvs\b/.test(a)&&hasNight&&hasDay)return label+": Night "+pretty(calc({...ov,band:"Night"}))+" vs Day "+pretty(calc({...ov,band:"Day"}))+". Other filters remain active.";
+ if(/which city|worst|best|lowest|highest|rank/.test(a)){
+ const data=meta.cities.map(c=>[c,calc({...ov,city:c,store:""})]).filter(r=>Number.isFinite(r[1])).sort((a,b)=>/worst|lowest|negative/.test(q.toLowerCase())?a[1]-b[1]:b[1]-a[1]);
+ return label+" by city:\n"+data.map(([c,v],i)=>(i+1)+". "+c+": "+pretty(v)).join("\n");
+ }
+ return label+" = "+pretty(calc(ov))+". Calculated from delivered orders using current filters and explicitly mentioned city/hour band.";
+}
+function chat(q){if(!q.trim())return;for(const [role,txt] of [["user",q],["assistant",answer(q)]]){let div=document.createElement("div");div.className="message "+role;div.textContent=txt;$("chat").append(div)}$("chat").scrollTop=$("chat").scrollHeight}
+async function init(){
+ try{
+ const bytes=Uint8Array.from(atob(DATA),c=>c.charCodeAt(0));let text=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+ rows=text.trim().split("\n").slice(1).map(line=>{let v=line.trim().split(",");return v.map((x,i)=>[0,4,5,8,9,10,11,12,13,14,15,16].includes(i)?+x:x)});
+ if(rows.length!==meta.expectedRows)throw Error("Data count mismatch");
+ fill("city",meta.cities,"All cities");fill("band",["Night","Day"],"Day + night");fill("week",[1,2,3,4,5,6,7,8],"All weeks");fill("group",["control","free_delivery"],"Both groups");fill("store",[...new Set(rows.map(r=>r[1]))].sort(),"All stores");
+ $("city").addEventListener("change",()=>{fill("store",[...new Set(rows.filter(r=>!$("city").value||r[2]===$("city").value).map(r=>r[1]))].sort(),"All stores");render()});
+ for(const id of ["band","week","group","store"])$(id).addEventListener("change",render);$("reset").onclick=()=>{for(const id of ["city","band","week","group","store"])$(id).value="";$("city").dispatchEvent(new Event("change"))};$("dimension").onchange=breakdown;
+ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".section").forEach(s=>s.hidden=s.id!==b.dataset.tab)});
+ $("download").onclick=()=>{let blob=new Blob([downloadRows.map(r=>r.join(",")).join("\n")],{type:"text/csv"});let link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download="zippto_filtered_summary.csv";link.click();URL.revokeObjectURL(link.href)};
+ $("chatForm").onsubmit=e=>{e.preventDefault();chat($("query").value);$("query").value=""};document.querySelectorAll("[data-question]").forEach(b=>b.onclick=()=>chat(b.dataset.question));
+ globalTabs();render();document.body.dataset.ready="true";
+ }catch(e){$("scope").textContent="Dashboard could not load: "+e.message;console.error(e)}
+}
+init();
+</script></body></html>
