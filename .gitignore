@@ -1,0 +1,7 @@
+data/raw/*
+!data/raw/.gitkeep
+outputs/*.sqlite
+__pycache__/
+.venv/
+.streamlit/secrets.toml
+report/.charts/
