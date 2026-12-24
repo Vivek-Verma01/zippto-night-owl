@@ -2,12 +2,15 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 from src.dashboard_metrics import metrics
 
 OUT = Path(__file__).resolve().parent / "outputs"
 COLORS = {"Night": "#173A5E", "Day": "#168B81"}
+PROFIT = "#168B81"
+LOSS = "#C74747"
 
 
 @st.cache_data
@@ -66,6 +69,58 @@ def money(value):
 
 def percent(value):
     return "—" if pd.isna(value) else f"{value:.2f}%"
+
+
+
+def margin_color(value):
+    return LOSS if value < 0 else PROFIT
+
+
+def night_scenario(orders, ledger, filters, fee_increase=0, cost_reduction=0):
+    # Compare the full night operation, not just one experiment group.
+    scope = dict(filters, band="Night", group="All")
+    night = select_orders(orders, **scope)
+    baseline = summary(orders, ledger, scope)
+    fixed = float(night.night_store_cost.sum()) + fixed_cost(ledger, **scope)
+    fee_gain = fee_increase * len(night)
+    saving = fixed * cost_reduction / 100
+    scenario_cm = baseline["cm"] + fee_gain + saving
+    return {
+        "orders": len(night), "baseline_cm": baseline["cm"],
+        "baseline_per_order": baseline["cm_per_order"], "fixed_cost": fixed,
+        "fee_gain": fee_gain, "cost_saving": saving, "scenario_cm": scenario_cm,
+        "scenario_per_order": scenario_cm / len(night) if len(night) else float("nan"),
+        "break_even_fee": max(0, -(baseline["cm"] + saving) / len(night)) if len(night) else float("nan"),
+    }
+
+
+def margin_bridge(selected, extra_cost=0):
+    return [
+        ("Merchandise margin", 0.22 * (selected.gmv.sum() - selected.discount.sum())),
+        ("Delivery fees", selected.delivery_fee.sum()),
+        ("Rider cost", -selected.rider_cost_per_order.sum()),
+        ("Packaging", -selected.packaging_cost.sum()),
+        ("Night store cost", -selected.night_store_cost.sum() - extra_cost),
+    ]
+
+
+def margin_bar(table, label, title):
+    table = table.dropna(subset=["cm_per_order"]).sort_values("cm_per_order")
+    fig = go.Figure(go.Bar(
+        x=table.cm_per_order, y=table[label], orientation="h",
+        marker_color=[margin_color(v) for v in table.cm_per_order],
+        text=[money(v) for v in table.cm_per_order], textposition="auto",
+        hovertemplate="%{y}: ₹%{x:,.2f}<extra></extra>",
+    ))
+    fig.update_layout(title=title, xaxis_title="CM per order (₹)", yaxis_title=None,
+                      height=320, margin=dict(l=15, r=20, t=50, b=35))
+    fig.add_vline(x=0, line_color="#808080", line_width=1)
+    return fig
+
+
+def reset_filters():
+    for key in ("city_filter", "band_filter", "week_filter", "group_filter", "store_filter"):
+        st.session_state[key] = "All"
 
 
 def answer_question(question, orders, ledger, filters, experiment):
@@ -151,15 +206,19 @@ def main():
     st.caption("28 September – 22 November 2026 · IST · Delivered orders")
 
     st.sidebar.header("Filters")
-    city = st.sidebar.selectbox("City", ["All", *sorted(orders.city.unique())])
-    band = st.sidebar.selectbox("Hour band", ["All", "Night", "Day"])
-    week = st.sidebar.selectbox("Launch week", ["All", *range(1, 9)])
+    st.sidebar.button("Reset filters", on_click=reset_filters, use_container_width=True)
+    city = st.sidebar.selectbox("City", ["All", *sorted(orders.city.unique())], key="city_filter")
+    band = st.sidebar.selectbox("Hour band", ["All", "Night", "Day"], key="band_filter")
+    week = st.sidebar.selectbox("Launch week", ["All", *range(1, 9)], key="week_filter")
     group = st.sidebar.selectbox(
         "Experiment group", ["All", "control", "free_delivery"],
-        format_func=lambda value: value.replace("_", " ").title(),
+        format_func=lambda value: value.replace("_", " ").title(), key="group_filter",
     )
     city_orders = select_orders(orders, city=city)
-    store = st.sidebar.selectbox("Store", ["All", *sorted(city_orders.store_id.unique())])
+    store_options = ["All", *sorted(city_orders.store_id.unique())]
+    if st.session_state.get("store_filter", "All") not in store_options:
+        st.session_state.store_filter = "All"
+    store = st.sidebar.selectbox("Store", store_options, key="store_filter")
     filters = dict(city=city, band=band, week=week, group=group, store=store)
     selected = select_orders(orders, **filters)
     result = summary(orders, ledger, filters)
@@ -172,6 +231,9 @@ def main():
     kpis[4].metric("Repeat rate", percent(result["repeat_pct"]))
     kpis[5].metric("On-time", percent(result["on_time_pct"]))
     st.caption("Repeat rate is the share of customers with at least two orders in the selected slice.")
+    if result["orders"]:
+        status = "Contribution loss" if result["cm"] < 0 else "Positive contribution"
+        st.write(f"**{status}: {money(result['cm'])}** across {result['orders']:,} delivered orders.")
 
     overview, finance, testing, forecast, chat = st.tabs(
         ["Overview", "Unit economics", "Experiment", "Forecast & behavior", "Ask the data"]
@@ -195,6 +257,14 @@ def main():
                 labels={"size": "Orders", "city": "City", "hour_band": "Hour band"},
             ), use_container_width=True)
 
+            a, b = st.columns(2)
+            city_margin = drilldown(selected, ledger, filters, "city")
+            band_margin = drilldown(selected, ledger, filters, "hour_band")
+            a.plotly_chart(margin_bar(city_margin, "city", "CM per order by city"),
+                           use_container_width=True)
+            b.plotly_chart(margin_bar(band_margin, "hour_band", "CM per order by hour band"),
+                           use_container_width=True)
+
             dimension = st.selectbox(
                 "Drill down by", ["city", "store_id", "hour", "week", "hour_band", "experiment_group"]
             )
@@ -216,7 +286,22 @@ def main():
                     -selected.night_store_cost.sum() - fixed_cost(ledger, **filters),
                     result["cm"]],
         })
-        st.dataframe(bridge.round(2), hide_index=True, use_container_width=True)
+        steps = margin_bridge(selected, fixed_cost(ledger, **filters))
+        waterfall = go.Figure(go.Waterfall(
+            x=[label for label, _ in steps] + ["Contribution margin"],
+            y=[value for _, value in steps] + [0],
+            measure=["relative"] * len(steps) + ["total"],
+            increasing={"marker": {"color": PROFIT}},
+            decreasing={"marker": {"color": LOSS}},
+            totals={"marker": {"color": margin_color(result["cm"])}},
+            connector={"line": {"color": "#9CA3AF"}},
+            hovertemplate="%{x}: ₹%{y:,.2f}<extra></extra>",
+        ))
+        waterfall.update_layout(title="Revenue to contribution margin", yaxis_title="₹",
+                                height=390, showlegend=False)
+        st.plotly_chart(waterfall, use_container_width=True)
+        with st.expander("Financial breakdown"):
+            st.dataframe(bridge.round(2), hide_index=True, use_container_width=True)
         st.caption("Net revenue = 22% of (GMV − discounts) + delivery fee. "
                    "Night store cost uses the full store-night calendar.")
         if not selected.empty:
@@ -235,6 +320,46 @@ def main():
             adjusted = (result["cm"] - .22 * selected.refund_amount.sum()) / len(selected)
             st.caption(f"Refund-adjusted sensitivity: {money(adjusted)} CM per order.")
 
+            hourly = selected.assign(cm=selected.net_revenue - selected.rider_cost_per_order
+                                     - selected.packaging_cost - selected.night_store_cost)
+            heat = hourly.pivot_table(index="city", columns="hour", values="cm", aggfunc="mean")
+            heat = heat.reindex(columns=range(24))
+            scale = max(1.0, float(heat.abs().max().max()))
+            heatmap = go.Figure(go.Heatmap(
+                x=[f"{hour:02d}:00" for hour in heat.columns],
+                y=heat.index.tolist(), z=heat.to_numpy(), zmin=-scale, zmax=scale,
+                colorscale=[[0, LOSS], [.5, "#F4F5F5"], [1, PROFIT]],
+                colorbar={"title": "₹ / order"},
+                hovertemplate="%{y} · %{x}<br>CM/order: ₹%{z:.2f}<extra></extra>",
+            ))
+            heatmap.update_layout(title="Hourly profitability by city (IST)", height=300,
+                                  xaxis_title="Order hour", yaxis_title=None)
+            st.plotly_chart(heatmap, use_container_width=True)
+            st.caption("Hourly values use allocated store costs. A store-night with no orders "
+                       "has no hourly allocation; its cost remains in night totals.")
+
+        st.subheader("Night pricing and cost simulator")
+        st.caption("Uses selected city, week and store; includes all night orders and both "
+                   "experiment groups. Assumes demand and other costs do not change.")
+        a, b = st.columns(2)
+        fee = a.slider("Extra delivery fee per night order (₹)", 0, 40, 0, 1)
+        reduction = b.slider("Night store cost reduction (%)", 0, 50, 0, 5)
+        scenario = night_scenario(orders, ledger, filters, fee, reduction)
+        if scenario["orders"]:
+            a, b, c = st.columns(3)
+            a.metric("Current CM / order", money(scenario["baseline_per_order"]))
+            b.metric("Scenario CM / order", money(scenario["scenario_per_order"]),
+                     delta=money(scenario["scenario_per_order"] - scenario["baseline_per_order"]))
+            c.metric("Scenario total CM", money(scenario["scenario_cm"]),
+                     delta=money(scenario["scenario_cm"] - scenario["baseline_cm"]))
+            st.write(f"At this store-cost reduction, the extra fee needed to break even "
+                     f"is **{money(scenario['break_even_fee'])} per order**, "
+                     "assuming order volume stays constant.")
+        else:
+            st.info("No night orders match this city, week and store.")
+        st.caption("Illustrative sensitivity, not a recommended fee or a causal estimate. "
+                   "Higher fees can reduce demand.")
+
     with testing:
         st.subheader("Randomized free-delivery experiment")
         st.caption("Full experiment: 42,000 assigned customers, including non-buyers. "
@@ -246,7 +371,21 @@ def main():
             title="Night order frequency lift by week",
             labels={"lift_pct": "Relative lift (%)", "week": "Launch week"},
         ), use_container_width=True)
-        st.caption("Weekly effects are exploratory. Frequency lift declines to approximately zero by week 8.")
+        effects = go.Figure(go.Scatter(
+            x=weekly.week, y=weekly.difference, mode="lines+markers",
+            error_y=dict(type="data", symmetric=False,
+                         array=weekly.ci_high - weekly.difference,
+                         arrayminus=weekly.difference - weekly.ci_low),
+            marker_color=COLORS["Night"],
+            hovertemplate="Week %{x}<br>Difference: %{y:.4f}<extra></extra>",
+        ))
+        effects.add_hline(y=0, line_dash="dash", line_color="#808080")
+        effects.update_layout(title="Weekly absolute frequency effect (95% CI)",
+                              xaxis_title="Launch week", yaxis_title="Extra orders per assigned user",
+                              height=340)
+        st.plotly_chart(effects, use_container_width=True)
+        st.caption("Weekly effects are exploratory. The relative lift declines to approximately "
+                   "zero by week 8; the last two weekly confidence intervals include zero.")
 
     with forecast:
         st.subheader("Four-week night demand forecast")
