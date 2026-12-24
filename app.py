@@ -8,9 +8,9 @@ import streamlit as st
 from src.dashboard_metrics import metrics
 
 OUT = Path(__file__).resolve().parent / "outputs"
-COLORS = {"Night": "#173A5E", "Day": "#168B81"}
-PROFIT = "#168B81"
-LOSS = "#C74747"
+COLORS = {"Night": "#345C92", "Day": "#189E89"}
+PROFIT = "#168363"
+LOSS = "#C83C50"
 
 
 @st.cache_data
@@ -104,18 +104,67 @@ def margin_bridge(selected, extra_cost=0):
     ]
 
 
+def style_chart(fig, height=310):
+    fig.update_layout(
+        template="plotly_white", height=height,
+        paper_bgcolor="#FFFFFF", plot_bgcolor="#FFFFFF",
+        font=dict(family="Arial, sans-serif", color="#263B50", size=12),
+        margin=dict(l=12, r=18, t=38, b=40 if fig.layout.showlegend is False else 66),
+        title=dict(font=dict(size=15, color="#20374D"), x=0.02),
+        legend=dict(orientation="h", y=-0.23, title_text=""),
+        hoverlabel=dict(bgcolor="white", font_color="#20374D"),
+    )
+    fig.update_xaxes(gridcolor="#EDF1F5", zerolinecolor="#B0BAC5", automargin=True)
+    fig.update_yaxes(gridcolor="#EDF1F5", zerolinecolor="#B0BAC5", automargin=True)
+    return fig
+
+
+def show_chart(fig, height=310):
+    st.plotly_chart(style_chart(fig, height), use_container_width=True,
+                    theme=None, config={"displayModeBar": False})
+
+
 def margin_bar(table, label, title):
     table = table.dropna(subset=["cm_per_order"]).sort_values("cm_per_order")
     fig = go.Figure(go.Bar(
         x=table.cm_per_order, y=table[label], orientation="h",
         marker_color=[margin_color(v) for v in table.cm_per_order],
-        text=[money(v) for v in table.cm_per_order], textposition="auto",
+        marker_line_width=0,
+        text=[money(v) for v in table.cm_per_order], textposition="outside",
+        cliponaxis=False,
         hovertemplate="%{y}: ₹%{x:,.2f}<extra></extra>",
     ))
-    fig.update_layout(title=title, xaxis_title="CM per order (₹)", yaxis_title=None,
-                      height=320, margin=dict(l=15, r=20, t=50, b=35))
-    fig.add_vline(x=0, line_color="#808080", line_width=1)
+    if not table.empty:
+        low = min(0.0, float(table.cm_per_order.min()))
+        high = max(0.0, float(table.cm_per_order.max()))
+        padding = max(10.0, (high - low) * .32)
+        fig.update_xaxes(range=[low - padding, high + padding])
+    fig.update_layout(title=title, xaxis_title="Contribution / order (₹)",
+                      yaxis_title=None, showlegend=False, bargap=.42)
+    fig.add_vline(x=0, line_color="#A6B1BC", line_width=1)
     return fig
+
+
+def overview_margin(orders, ledger, filters):
+    # The comparison deliberately includes both hour bands.
+    scope = dict(filters, band="All")
+    comparison = select_orders(orders, **scope)
+    night_scope = dict(scope, band="Night")
+    night = select_orders(orders, **night_scope)
+    return (
+        summary(orders, ledger, night_scope),
+        drilldown(night, ledger, night_scope, "city"),
+        drilldown(comparison, ledger, scope, "hour_band"),
+    )
+
+
+def kpi_card(column, label, value, note=None, color=None):
+    with column.container(border=True):
+        st.metric(label, value)
+        if color and note:
+            st.markdown(f":{color}[{note}]")
+        elif note:
+            st.caption(note)
 
 
 def reset_filters():
@@ -202,10 +251,10 @@ def main():
     experiment = pd.read_csv(OUT / "experiment_results.csv")
     weekly = pd.read_csv(OUT / "experiment_weekly.csv")
 
-    st.title("Zippto | Night Owl")
-    st.caption("28 September – 22 November 2026 · IST · Delivered orders")
+    st.title("Zippto | Night Owl", anchor=False)
+    st.caption("28 Sep – 22 Nov 2026 · 8 weeks after launch · IST")
 
-    st.sidebar.header("Filters")
+    st.sidebar.header("Filters", anchor=False)
     st.sidebar.button("Reset filters", on_click=reset_filters, use_container_width=True)
     city = st.sidebar.selectbox("City", ["All", *sorted(orders.city.unique())], key="city_filter")
     band = st.sidebar.selectbox("Hour band", ["All", "Night", "Day"], key="band_filter")
@@ -223,48 +272,66 @@ def main():
     selected = select_orders(orders, **filters)
     result = summary(orders, ledger, filters)
 
+    profit_color = "red" if result["cm"] < 0 else "green"
     kpis = st.columns(6)
-    kpis[0].metric("Delivered orders", f"{result['orders']:,}")
-    kpis[1].metric("GMV", f"₹{result['gmv'] / 100000:,.2f}L")
-    kpis[2].metric("AOV", money(result["aov"]))
-    kpis[3].metric("CM / order", money(result["cm_per_order"]))
-    kpis[4].metric("Repeat rate", percent(result["repeat_pct"]))
-    kpis[5].metric("On-time", percent(result["on_time_pct"]))
-    st.caption("Repeat rate is the share of customers with at least two orders in the selected slice.")
-    if result["orders"]:
-        status = "Contribution loss" if result["cm"] < 0 else "Positive contribution"
-        st.write(f"**{status}: {money(result['cm'])}** across {result['orders']:,} delivered orders.")
+    kpi_card(kpis[0], "Delivered orders", f"{result['orders']:,}", "Completed orders")
+    kpi_card(kpis[1], "GMV", f"₹{result['gmv'] / 100000:,.2f}L", "Gross order value")
+    kpi_card(kpis[2], "AOV", money(result["aov"]), "Average order value")
+    kpi_card(kpis[3], "CM / order", money(result["cm_per_order"]),
+             ("Loss-making" if result["cm"] < 0 else "Positive margin") if result["orders"] else "No matching orders",
+             profit_color if result["orders"] else None)
+    kpi_card(kpis[4], "Repeat rate", percent(result["repeat_pct"]), "2+ orders per customer")
+    kpi_card(kpis[5], "On-time", percent(result["on_time_pct"]), "Within promised time")
+
+    st.caption(f"Selected contribution: {money(result['cm'])} across {result['orders']:,} delivered orders.")
 
     overview, finance, testing, forecast, chat = st.tabs(
         ["Overview", "Unit economics", "Experiment", "Forecast & behavior", "Ask the data"]
     )
 
     with overview:
-        if selected.empty:
-            st.info("No orders match these filters.")
+        night_result, city_margin, band_margin = overview_margin(orders, ledger, filters)
+        if night_result["orders"]:
+            night_status = "Overnight contribution loss" if night_result["cm"] < 0 else "Overnight contribution"
+            night_color = "red" if night_result["cm"] < 0 else "green"
+            st.markdown(f":{night_color}[**{night_status}: {money(night_result['cm'])}**]"
+                        f" · {night_result['orders']:,} night orders")
         else:
+            st.caption("No overnight orders for this city, week, group and store selection.")
+        st.caption("Profitability comparison includes both hour bands; other filters apply.")
+        a, b = st.columns([1.2, 1])
+        with a.container(border=True):
+            if city_margin.empty:
+                st.info("No night orders to display.")
+            else:
+                show_chart(margin_bar(city_margin, "city", "Night margin by city"), 270)
+        with b.container(border=True):
+            if band_margin.empty:
+                st.info("No orders to compare.")
+            else:
+                show_chart(margin_bar(band_margin, "hour_band", "Night vs day margin"), 270)
+
+        if selected.empty:
+            st.info("No orders match the current hour-band and other filters.")
+        else:
+            st.subheader("Order trends", anchor=False)
             a, b = st.columns(2)
             by_week = selected.groupby(["week", "hour_band"], as_index=False).size()
-            a.plotly_chart(px.line(
-                by_week, x="week", y="size", color="hour_band", markers=True,
-                title="Weekly delivered orders", color_discrete_map=COLORS,
-                labels={"size": "Orders", "week": "Launch week", "hour_band": "Hour band"},
-            ), use_container_width=True)
             by_city = selected.groupby(["city", "hour_band"], as_index=False).size()
-            b.plotly_chart(px.bar(
-                by_city, x="city", y="size", color="hour_band", barmode="group",
-                title="Orders by city", color_discrete_map=COLORS,
-                labels={"size": "Orders", "city": "City", "hour_band": "Hour band"},
-            ), use_container_width=True)
+            with a.container(border=True):
+                show_chart(px.line(
+                    by_week, x="week", y="size", color="hour_band", markers=True,
+                    title="Weekly delivered orders", color_discrete_map=COLORS,
+                    labels={"size": "Orders", "week": "Launch week", "hour_band": "Hour band"},
+                ))
+            with b.container(border=True):
+                show_chart(px.bar(
+                    by_city, x="city", y="size", color="hour_band", barmode="group",
+                    title="Orders by city", color_discrete_map=COLORS,
+                    labels={"size": "Orders", "city": "City", "hour_band": "Hour band"},
+                ))
 
-            a, b = st.columns(2)
-            city_margin = drilldown(selected, ledger, filters, "city")
-            band_margin = drilldown(selected, ledger, filters, "hour_band")
-            a.plotly_chart(margin_bar(city_margin, "city", "CM per order by city"),
-                           use_container_width=True)
-            b.plotly_chart(margin_bar(band_margin, "hour_band", "CM per order by hour band"),
-                           use_container_width=True)
-
+            st.subheader("Drilldown", anchor=False)
             dimension = st.selectbox(
                 "Drill down by", ["city", "store_id", "hour", "week", "hour_band", "experiment_group"]
             )
@@ -276,7 +343,7 @@ def main():
             )
 
     with finance:
-        st.subheader("Contribution margin")
+        st.subheader("Contribution margin", anchor=False)
         bridge = pd.DataFrame({
             "Component": ["Gross GMV", "Discounts", "Delivery fees", "Net revenue",
                           "Rider cost", "Packaging", "Night store cost", "Contribution margin"],
@@ -299,7 +366,8 @@ def main():
         ))
         waterfall.update_layout(title="Revenue to contribution margin", yaxis_title="₹",
                                 height=390, showlegend=False)
-        st.plotly_chart(waterfall, use_container_width=True)
+        with st.container(border=True):
+            show_chart(waterfall, 390)
         with st.expander("Financial breakdown"):
             st.dataframe(bridge.round(2), hide_index=True, use_container_width=True)
         st.caption("Net revenue = 22% of (GMV − discounts) + delivery fee. "
@@ -311,11 +379,12 @@ def main():
                 row = metrics(part, fixed_cost(ledger, **current))
                 rows.append({"city": c, "hour_band": h, **row})
             economics = pd.DataFrame(rows)
-            st.plotly_chart(px.bar(
-                economics, x="city", y="cm_per_order", color="hour_band",
-                barmode="group", color_discrete_map=COLORS, title="CM per order by city",
-                labels={"cm_per_order": "CM / order (₹)", "city": "City", "hour_band": "Hour band"},
-            ), use_container_width=True)
+            with st.container(border=True):
+                show_chart(px.bar(
+                    economics, x="city", y="cm_per_order", color="hour_band",
+                    barmode="group", color_discrete_map=COLORS, title="CM per order by city",
+                    labels={"cm_per_order": "CM / order (₹)", "city": "City", "hour_band": "Hour band"},
+                ), 350)
             st.dataframe(economics.round(2), hide_index=True, use_container_width=True)
             adjusted = (result["cm"] - .22 * selected.refund_amount.sum()) / len(selected)
             st.caption(f"Refund-adjusted sensitivity: {money(adjusted)} CM per order.")
@@ -334,7 +403,8 @@ def main():
             ))
             heatmap.update_layout(title="Hourly profitability by city (IST)", height=300,
                                   xaxis_title="Order hour", yaxis_title=None)
-            st.plotly_chart(heatmap, use_container_width=True)
+            with st.container(border=True):
+                show_chart(heatmap, 330)
             st.caption("Hourly values use allocated store costs. A store-night with no orders "
                        "has no hourly allocation; its cost remains in night totals.")
 
@@ -347,11 +417,13 @@ def main():
         scenario = night_scenario(orders, ledger, filters, fee, reduction)
         if scenario["orders"]:
             a, b, c = st.columns(3)
-            a.metric("Current CM / order", money(scenario["baseline_per_order"]))
-            b.metric("Scenario CM / order", money(scenario["scenario_per_order"]),
-                     delta=money(scenario["scenario_per_order"] - scenario["baseline_per_order"]))
-            c.metric("Scenario total CM", money(scenario["scenario_cm"]),
-                     delta=money(scenario["scenario_cm"] - scenario["baseline_cm"]))
+            kpi_card(a, "Current CM / order", money(scenario["baseline_per_order"]))
+            with b.container(border=True):
+                st.metric("Scenario CM / order", money(scenario["scenario_per_order"]),
+                          delta=money(scenario["scenario_per_order"] - scenario["baseline_per_order"]))
+            with c.container(border=True):
+                st.metric("Scenario total CM", money(scenario["scenario_cm"]),
+                          delta=money(scenario["scenario_cm"] - scenario["baseline_cm"]))
             st.write(f"At this store-cost reduction, the extra fee needed to break even "
                      f"is **{money(scenario['break_even_fee'])} per order**, "
                      "assuming order volume stays constant.")
@@ -366,11 +438,12 @@ def main():
                    "Independent of the order filters.")
         outcomes = experiment.loc[~experiment.metric.isin(["pre_orders", "pre_gmv"])].copy()
         st.dataframe(outcomes.round(5), hide_index=True, use_container_width=True)
-        st.plotly_chart(px.line(
-            weekly, x="week", y="lift_pct", markers=True,
-            title="Night order frequency lift by week",
-            labels={"lift_pct": "Relative lift (%)", "week": "Launch week"},
-        ), use_container_width=True)
+        with st.container(border=True):
+            show_chart(px.line(
+                weekly, x="week", y="lift_pct", markers=True,
+                title="Night order frequency lift by week",
+                labels={"lift_pct": "Relative lift (%)", "week": "Launch week"},
+            ), 330)
         effects = go.Figure(go.Scatter(
             x=weekly.week, y=weekly.difference, mode="lines+markers",
             error_y=dict(type="data", symmetric=False,
@@ -383,7 +456,8 @@ def main():
         effects.update_layout(title="Weekly absolute frequency effect (95% CI)",
                               xaxis_title="Launch week", yaxis_title="Extra orders per assigned user",
                               height=340)
-        st.plotly_chart(effects, use_container_width=True)
+        with st.container(border=True):
+            show_chart(effects, 340)
         st.caption("Weekly effects are exploratory. The relative lift declines to approximately "
                    "zero by week 8; the last two weekly confidence intervals include zero.")
 
@@ -395,11 +469,12 @@ def main():
             actual.rename(columns={"night_orders": "orders"}).assign(series="Observed"),
             prediction.rename(columns={"forecast_orders": "orders"}).assign(series="Forecast"),
         ], ignore_index=True)
-        st.plotly_chart(px.line(
-            chart, x="week", y="orders", color="series", markers=True,
-            title="Observed and forecast night orders",
-            labels={"week": "Week", "orders": "Night orders", "series": "Series"},
-        ), use_container_width=True)
+        with st.container(border=True):
+            show_chart(px.line(
+                chart, x="week", y="orders", color="series", markers=True,
+                title="Observed and forecast night orders",
+                labels={"week": "Week", "orders": "Night orders", "series": "Series"},
+            ), 350)
         st.dataframe(prediction, hide_index=True, use_container_width=True)
         st.caption("Scenario range is based on forecast error, not a statistical prediction interval.")
         st.subheader("Day ordering behavior")
