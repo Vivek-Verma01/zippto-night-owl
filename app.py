@@ -64,7 +64,7 @@ def drilldown(selected, ledger, filters, dimension):
 
 
 def money(value):
-    return "—" if pd.isna(value) else f"₹{value:,.2f}"
+    return "—" if pd.isna(value) else f"{'−' if value < 0 else ''}₹{abs(value):,.2f}"
 
 
 def percent(value):
@@ -109,7 +109,7 @@ def style_chart(fig, height=310):
     fig.update_layout(
         height=height,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=12, r=18, t=38, b=40 if fig.layout.showlegend is False else 66),
+        margin=dict(l=12, r=18, t=38 if fig.layout.title.text else 8, b=40 if fig.layout.showlegend is False else 66),
         title=dict(font=dict(size=15), x=0.02),
         legend=dict(orientation="h", y=-0.23, title_text=""),
     )
@@ -123,7 +123,7 @@ def show_chart(fig, height=310):
                     theme="streamlit", config={"displayModeBar": False})
 
 
-def margin_bar(table, label, title):
+def margin_bar(table, label, title=None):
     table = table.dropna(subset=["cm_per_order"]).sort_values("cm_per_order")
     fig = go.Figure(go.Bar(
         x=table.cm_per_order, y=table[label], orientation="h",
@@ -136,11 +136,34 @@ def margin_bar(table, label, title):
     if not table.empty:
         low = min(0.0, float(table.cm_per_order.min()))
         high = max(0.0, float(table.cm_per_order.max()))
-        padding = max(10.0, (high - low) * .32)
+        padding = max(6.0, (high - low) * .25)
         fig.update_xaxes(range=[low - padding, high + padding])
-    fig.update_layout(title=title, xaxis_title="Contribution / order (₹)",
+    fig.update_layout(title=title, xaxis_title="Contribution margin (₹ / order)",
                       yaxis_title=None, showlegend=False, bargap=.42)
     fig.add_vline(x=0, line_color="#A6B1BC", line_width=1)
+    return fig
+
+
+
+def band_margin_chart(table):
+    table = (table.dropna(subset=["cm_per_order"])
+             .set_index("hour_band").reindex(["Night", "Day"])
+             .dropna(subset=["cm_per_order"]).reset_index())
+    fig = go.Figure(go.Bar(
+        x=table.hour_band, y=table.cm_per_order,
+        marker_color=[margin_color(v) for v in table.cm_per_order],
+        text=[money(v) for v in table.cm_per_order],
+        textposition="outside", cliponaxis=False,
+        hovertemplate="%{x}: ₹%{y:,.2f}<extra></extra>",
+        width=.58,
+    ))
+    if not table.empty:
+        low = min(0.0, float(table.cm_per_order.min()))
+        high = max(0.0, float(table.cm_per_order.max()))
+        pad = max(8.0, (high - low) * .18)
+        fig.update_yaxes(range=[low - pad, high + pad])
+    fig.update_layout(xaxis_title=None, yaxis_title="Margin (₹ / order)", showlegend=False)
+    fig.add_hline(y=0, line_color="#A6B1BC", line_width=1)
     return fig
 
 
@@ -157,18 +180,44 @@ def overview_margin(orders, ledger, filters):
     )
 
 
-def kpi_card(column, label, value, note=None, color=None):
+def kpi_card(column, label, value, color=None):
     with column.container(border=True):
-        st.metric(label, value)
-        if color and note:
-            st.markdown(f":{color}[{note}]")
-        elif note:
-            st.caption(note)
+        st.caption(label)
+        if color:
+            st.markdown(f"## :{color}[{value}]")
+        else:
+            st.markdown(f"## {value}")
 
 
 def reset_filters():
-    for key in ("city_filter", "band_filter", "week_filter", "group_filter", "store_filter"):
+    for key in ("city_filter", "week_filter", "group_filter", "store_filter"):
         st.session_state[key] = "All"
+    st.session_state["band_filter"] = "Night"
+
+
+def simulator_panel(orders, ledger, filters):
+    with st.container(border=True):
+        st.subheader("Pricing & cost simulator", anchor=False)
+        controls, results = st.columns([1.65, 1], gap="large")
+        with controls:
+            fee = st.slider("Delivery fee increase (₹ / night order)", 0, 40, 0, 1)
+            reduction = st.slider("Night store cost reduction (%)", 0, 50, 0, 5)
+        scenario = night_scenario(orders, ledger, filters, fee, reduction)
+        with results:
+            if scenario["orders"]:
+                base = scenario["baseline_per_order"]
+                proposed = scenario["scenario_per_order"]
+                color = "red" if base < 0 else "green"
+                st.caption("Current night margin")
+                st.markdown(f"## :{color}[{money(base)} / order]")
+                st.metric("Scenario margin / order", money(proposed),
+                          delta=money(proposed - base))
+                st.caption(f"Scenario total CM: {money(scenario['scenario_cm'])} · "
+                           f"Break-even fee increase: {money(scenario['break_even_fee'])}/order")
+            else:
+                st.info("No night orders match this city, week and store.")
+        st.caption("Uses city, week and store filters, including both experiment groups. "
+                   "Assumes order volume and other costs stay constant; not a causal pricing estimate.")
 
 
 def answer_question(question, orders, ledger, filters, experiment):
@@ -250,45 +299,57 @@ def main():
     experiment = pd.read_csv(OUT / "experiment_results.csv")
     weekly = pd.read_csv(OUT / "experiment_weekly.csv")
 
-    st.title("Zippto | Night Owl", anchor=False)
-    st.caption("28 Sep – 22 Nov 2026 · 8 weeks after launch · IST")
-
     st.sidebar.header("Filters", anchor=False)
-    st.sidebar.button("Reset filters", on_click=reset_filters, use_container_width=True)
-    city = st.sidebar.selectbox("City", ["All", *sorted(orders.city.unique())], key="city_filter")
-    band = st.sidebar.selectbox("Hour band", ["All", "Night", "Day"], key="band_filter")
-    week = st.sidebar.selectbox("Launch week", ["All", *range(1, 9)], key="week_filter")
+    city = st.sidebar.selectbox(
+        "City", ["All", *sorted(orders.city.unique())],
+        format_func=lambda v: "All cities" if v == "All" else v, key="city_filter",
+    )
+    band = st.sidebar.selectbox(
+        "Hour band", ["All", "Night", "Day"], index=1, key="band_filter",
+        format_func=lambda v: "All hours" if v == "All" else v,
+    )
+    week = st.sidebar.selectbox(
+        "Week", ["All", *range(1, 9)], key="week_filter",
+        format_func=lambda v: "All weeks" if v == "All" else f"Week {v}",
+    )
     group = st.sidebar.selectbox(
-        "Experiment group", ["All", "control", "free_delivery"],
-        format_func=lambda value: value.replace("_", " ").title(), key="group_filter",
+        "Experiment", ["All", "control", "free_delivery"], key="group_filter",
+        format_func=lambda v: "All groups" if v == "All" else v.replace("_", " ").title(),
     )
     city_orders = select_orders(orders, city=city)
     store_options = ["All", *sorted(city_orders.store_id.unique())]
     if st.session_state.get("store_filter", "All") not in store_options:
         st.session_state.store_filter = "All"
-    store = st.sidebar.selectbox("Store", store_options, key="store_filter")
+    store = st.sidebar.selectbox("Store", store_options, key="store_filter",
+                                format_func=lambda v: "All stores" if v == "All" else v)
+    st.sidebar.button("Reset filters", on_click=reset_filters, use_container_width=True)
     filters = dict(city=city, band=band, week=week, group=group, store=store)
     selected = select_orders(orders, **filters)
     result = summary(orders, ledger, filters)
 
-    profit_color = "red" if result["cm"] < 0 else "green"
-    kpis = st.columns(6)
-    kpi_card(kpis[0], "Delivered orders", f"{result['orders']:,}", "Completed orders")
-    kpi_card(kpis[1], "GMV", f"₹{result['gmv'] / 100000:,.2f}L", "Gross order value")
-    kpi_card(kpis[2], "AOV", money(result["aov"]), "Average order value")
-    kpi_card(kpis[3], "CM / order", money(result["cm_per_order"]),
-             ("Loss-making" if result["cm"] < 0 else "Positive margin") if result["orders"] else "No matching orders",
-             profit_color if result["orders"] else None)
-    kpi_card(kpis[4], "Repeat rate", percent(result["repeat_pct"]), "2+ orders per customer")
-    kpi_card(kpis[5], "On-time", percent(result["on_time_pct"]), "Within promised time")
+    brand, navigation = st.columns([1.8, 5.8], vertical_alignment="center")
+    brand.subheader("Zippto Night Owl", anchor=False)
+    pages = ["Overview", "Unit economics", "Experiment", "Forecast", "Ask the data"]
+    with navigation:
+        page = st.segmented_control("Section", pages, default="Overview",
+                                    label_visibility="collapsed", key="section") or "Overview"
+    st.divider()
 
-    st.caption(f"Selected contribution: {money(result['cm'])} across {result['orders']:,} delivered orders.")
+    if page == "Overview":
+        title = {"Night": "Night delivery performance",
+                 "Day": "Day delivery performance", "All": "Delivery performance"}[band]
+        st.title(title, anchor=False)
+        st.caption("28 Sep – 22 Nov 2026 · IST")
+        profit_color = "red" if result["cm"] < 0 else "green"
+        kpis = st.columns(6)
+        kpi_card(kpis[0], "Orders", f"{result['orders']:,}")
+        kpi_card(kpis[1], "GMV", f"₹{result['gmv'] / 100000:,.2f}L")
+        kpi_card(kpis[2], "AOV", money(result["aov"]))
+        kpi_card(kpis[3], "Margin / order", money(result["cm_per_order"]),
+                 profit_color if result["orders"] else None)
+        kpi_card(kpis[4], "Repeat rate", percent(result["repeat_pct"]))
+        kpi_card(kpis[5], "On-time", percent(result["on_time_pct"]))
 
-    overview, finance, testing, forecast, chat = st.tabs(
-        ["Overview", "Unit economics", "Experiment", "Forecast & behavior", "Ask the data"]
-    )
-
-    with overview:
         night_result, city_margin, band_margin = overview_margin(orders, ledger, filters)
         if night_result["orders"]:
             night_status = "Overnight contribution loss" if night_result["cm"] < 0 else "Overnight contribution"
@@ -297,18 +358,24 @@ def main():
                         f" · {night_result['orders']:,} night orders")
         else:
             st.caption("No overnight orders for this city, week, group and store selection.")
-        st.caption("Profitability comparison includes both hour bands; other filters apply.")
         a, b = st.columns([1.2, 1])
         with a:
+            st.subheader("Night contribution margin by city", anchor=False)
             if city_margin.empty:
                 st.info("No night orders to display.")
             else:
-                show_chart(margin_bar(city_margin, "city", "Night margin by city"), 270)
+                show_chart(margin_bar(city_margin, "city"), 240)
         with b:
+            st.subheader("Night vs day margin", anchor=False)
             if band_margin.empty:
                 st.info("No orders to compare.")
             else:
-                show_chart(margin_bar(band_margin, "hour_band", "Night vs day margin"), 270)
+                show_chart(band_margin_chart(band_margin), 240)
+
+        st.caption("Margin charts include both hour bands; other filters apply. "
+                   "Repeat rate = customers with at least two orders in the selected slice.")
+        simulator_panel(orders, ledger, filters)
+        st.caption(f"Selected contribution: {money(result['cm'])} across {result['orders']:,} delivered orders.")
 
         if selected.empty:
             st.info("No orders match the current hour-band and other filters.")
@@ -341,7 +408,7 @@ def main():
                 file_name="zippto_filtered_metrics.csv", mime="text/csv",
             )
 
-    with finance:
+    elif page == "Unit economics":
         st.subheader("Contribution margin", anchor=False)
         bridge = pd.DataFrame({
             "Component": ["Gross GMV", "Discounts", "Delivery fees", "Net revenue",
@@ -407,31 +474,9 @@ def main():
             st.caption("Hourly values use allocated store costs. A store-night with no orders "
                        "has no hourly allocation; its cost remains in night totals.")
 
-        st.subheader("Night pricing and cost simulator")
-        st.caption("Uses selected city, week and store; includes all night orders and both "
-                   "experiment groups. Assumes demand and other costs do not change.")
-        a, b = st.columns(2)
-        fee = a.slider("Extra delivery fee per night order (₹)", 0, 40, 0, 1)
-        reduction = b.slider("Night store cost reduction (%)", 0, 50, 0, 5)
-        scenario = night_scenario(orders, ledger, filters, fee, reduction)
-        if scenario["orders"]:
-            a, b, c = st.columns(3)
-            kpi_card(a, "Current CM / order", money(scenario["baseline_per_order"]))
-            with b.container(border=True):
-                st.metric("Scenario CM / order", money(scenario["scenario_per_order"]),
-                          delta=money(scenario["scenario_per_order"] - scenario["baseline_per_order"]))
-            with c.container(border=True):
-                st.metric("Scenario total CM", money(scenario["scenario_cm"]),
-                          delta=money(scenario["scenario_cm"] - scenario["baseline_cm"]))
-            st.write(f"At this store-cost reduction, the extra fee needed to break even "
-                     f"is **{money(scenario['break_even_fee'])} per order**, "
-                     "assuming order volume stays constant.")
-        else:
-            st.info("No night orders match this city, week and store.")
-        st.caption("Illustrative sensitivity, not a recommended fee or a causal estimate. "
-                   "Higher fees can reduce demand.")
+        simulator_panel(orders, ledger, filters)
 
-    with testing:
+    elif page == "Experiment":
         st.subheader("Randomized free-delivery experiment")
         st.caption("Full experiment: 42,000 assigned customers, including non-buyers. "
                    "Independent of the order filters.")
@@ -460,7 +505,7 @@ def main():
         st.caption("Weekly effects are exploratory. The relative lift declines to approximately "
                    "zero by week 8; the last two weekly confidence intervals include zero.")
 
-    with forecast:
+    elif page == "Forecast":
         st.subheader("Four-week night demand forecast")
         actual = pd.read_csv(OUT / "weekly_night_orders.csv")
         prediction = pd.read_csv(OUT / "forecast.csv")
@@ -481,7 +526,7 @@ def main():
         st.dataframe(behavior.round(3), hide_index=True, use_container_width=True)
         st.caption("Observational comparison; it does not establish a causal habit effect.")
 
-    with chat:
+    elif page == "Ask the data":
         st.subheader("Ask the data")
         st.caption("Rule-based metric assistant. Questions use live data and the active filters.")
         st.write("Try: Which city has the worst night margin? · Compare day and night AOV · What was the experiment lift?")
